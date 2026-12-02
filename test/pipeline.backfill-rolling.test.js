@@ -59,6 +59,21 @@ describe("selectBackfillBrands with BACKFILL_BRAND_INDICES=0,2,9", () => {
   });
 });
 
+describe("selectBackfillBrands with BACKFILL_BRAND_IDS", () => {
+  test("matches stable brand ids, not positional indices", async () => {
+    const savedIdx = process.env.BACKFILL_BRAND_INDICES;
+    delete process.env.BACKFILL_BRAND_INDICES;
+    process.env.BACKFILL_BRAND_IDS = "3,77";
+    const q = await import("../pipeline.js?brandIds");
+    const list = [{ id: 1, index: 0, name: "a" }, { id: 3, index: 1, name: "c" }];
+    const selected = q.selectBackfillBrands(list);
+    assert.deepEqual(selected.map((b) => b.id), [3]);
+    assert.throws(() => q.selectBackfillBrands([{ id: 1, index: 0, name: "a" }]), /BACKFILL_BRAND_IDS="3,77" matched no active brands/);
+    delete process.env.BACKFILL_BRAND_IDS;
+    process.env.BACKFILL_BRAND_INDICES = savedIdx;
+  });
+});
+
 describe("runBackfillPipeline (rolling)", () => {
   test("refetches each selected brand's own last N local days", async () => {
     fastTimers();

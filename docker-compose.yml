@@ -64,6 +64,9 @@ services:
       EXIT_AFTER_BACKFILL: "true"
       SELF_RUN: "false"
       BACKFILL_BRAND_CONCURRENCY: "3"
+      # Optional brand-specific scheduled backfill (comma-separated brand ids from
+      # the brands API). Empty/unset = every active brand.
+      BACKFILL_BRAND_IDS: "${BACKFILL_BRAND_IDS:-}"
       SHOPIFYQL_TIMEZONE: "Asia/Kolkata"
       HOURLY_PRODUCT_SESSIONS_ENABLED: "true"
       HOURLY_PRODUCT_SESSIONS_BACKFILL_ENABLED: "false"

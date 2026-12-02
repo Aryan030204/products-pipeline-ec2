@@ -203,13 +203,47 @@ export function parseBrandIndexList(rawValue) {
   return unique;
 }
 
+// Brand-specific backfill. Two selectors, usable alone or together (a brand must
+// match every selector that is set):
+//   BACKFILL_BRAND_IDS     - stable brand ids from the brands API (brand.id).
+//                            Preferred: unaffected by brands being (de)activated.
+//   BACKFILL_BRAND_INDICES - positional index among the active brands loaded this
+//                            run (brand.index). Shifts when the active set changes.
+// Neither set => every active brand (unchanged default).
 export function selectBackfillBrands(brands) {
   const selectedIndices = parseBrandIndexList(BACKFILL_BRAND_INDICES);
-  if (!selectedIndices || selectedIndices.size === 0) {
+  const selectedIds = parseBrandIndexList(BACKFILL_BRAND_IDS);
+  const hasIndexFilter = !!selectedIndices && selectedIndices.size > 0;
+  const hasIdFilter = !!selectedIds && selectedIds.size > 0;
+  if (!hasIndexFilter && !hasIdFilter) {
     return brands;
   }
 
-  const filteredBrands = brands.filter((brand) => selectedIndices.has(brand.index));
+  const filteredBrands = brands.filter(
+    (brand) =>
+      (!hasIdFilter || selectedIds.has(Number(brand.id))) &&
+      (!hasIndexFilter || selectedIndices.has(brand.index)),
+  );
+
+  if (hasIdFilter) {
+    if (!filteredBrands.length) {
+      throw new Error(
+        `[BACKFILL] BACKFILL_BRAND_IDS="${BACKFILL_BRAND_IDS}"${hasIndexFilter ? ` with BACKFILL_BRAND_INDICES="${BACKFILL_BRAND_INDICES}"` : ""} matched no active brands. Active brands: ${brands.map((brand) => `${brand.id}(index ${brand.index})`).join(", ") || "none"}`,
+      );
+    }
+    const matchedIds = new Set(filteredBrands.map((brand) => Number(brand.id)));
+    const missingIds = [...selectedIds].filter((id) => !matchedIds.has(id));
+    console.log(
+      `[BACKFILL] Brand filter enabled via BACKFILL_BRAND_IDS=${BACKFILL_BRAND_IDS}${hasIndexFilter ? ` and BACKFILL_BRAND_INDICES=${BACKFILL_BRAND_INDICES}` : ""}. Selected brands: ${filteredBrands.map((brand) => `${brand.id}:${brand.name}`).join(", ")}`,
+    );
+    if (missingIds.length) {
+      console.warn(
+        `[BACKFILL] Ignoring requested brand ids with no active match: ${missingIds.join(", ")}`,
+      );
+    }
+    return filteredBrands;
+  }
+
   if (!filteredBrands.length) {
     throw new Error(
       `[BACKFILL] BACKFILL_BRAND_INDICES="${BACKFILL_BRAND_INDICES}" matched no active brands. Active brand indices: ${brands.map((brand) => brand.index).join(", ") || "none"}`,
@@ -251,6 +285,7 @@ const BACKFILL_END_IST_DATE = (
 const BACKFILL_BRAND_INDICES = String(
   process.env.BACKFILL_BRAND_INDICES || "",
 ).trim();
+const BACKFILL_BRAND_IDS = String(process.env.BACKFILL_BRAND_IDS || "").trim();
 // Rolling backfill window. When > 0, the backfill ignores the fixed START/END
 // dates above and instead refetches each brand's own last N *brand-local* days
 // (end = today in the brand's timezone, start = end - (N-1)). This keeps the
